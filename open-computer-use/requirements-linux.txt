@@ -1,0 +1,16 @@
+# OpenComputerUse - local plugin dependencies (Linux/X11)
+# True OS-level desktop automation without a bundled native plugin.
+
+# Core dependencies
+mss>=9.0.0           # Fast screen capture
+pyautogui>=0.9.54     # Mouse/keyboard control
+pynput>=1.7.0         # Additional input handling
+
+# Optional but recommended
+pillow>=10.0.0        # Image processing
+numpy>=1.24.0         # Numerical operations
+pyperclip>=1.8.0      # Clipboard fallback for larger text input
+pytesseract>=0.3.10   # OCR text extraction from screenshots
+
+# For async support (included with Python 3.10+)
+# asyncio is built-in

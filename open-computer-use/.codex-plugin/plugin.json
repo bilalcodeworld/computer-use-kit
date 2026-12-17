@@ -1,0 +1,44 @@
+{
+  "name": "open-computer-use",
+  "version": "1.1.0",
+  "description": "Self-hosted Computer Use MCP server for desktop automation — macOS and Linux X11",
+  "author": {
+    "name": "TopherMayor"
+  },
+  "repository": "https://gitea.topherymayor.com/TopherMayor/open-computer-use",
+  "license": "MIT",
+  "keywords": [
+    "computer-use",
+    "desktop-control",
+    "macos",
+    "linux",
+    "automation",
+    "accessibility",
+    "self-hosted",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "OpenComputerUse",
+    "shortDescription": "Self-hosted desktop automation via MCP",
+    "longDescription": "An open, self-hosted Computer Use MCP server for macOS and Linux. Exposes tools for app state capture, accessibility tree inspection, mouse/keyboard actions, visual element targeting, and browser automation. Does not depend on any proprietary plugin.",
+    "developerName": "TopherMayor",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Write",
+      "Screenshots",
+      "Accessibility",
+      "Desktop Control",
+      "Browser Automation"
+    ],
+    "defaultPrompt": [
+      "Inspect the active app and summarize what's visible",
+      "Click the Submit button",
+      "Type a search query into the active field"
+    ],
+    "brandColor": "#2563EB",
+    "screenshots": []
+  }
+}

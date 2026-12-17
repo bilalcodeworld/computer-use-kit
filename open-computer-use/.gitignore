@@ -1,0 +1,40 @@
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local runtime artifacts
+*.log
+*.jsonl
+artifacts/
+failure-bundles/
+screenshots/
+
+# Local environment/config
+.env
+.env.*
+!.env.example
+
+# Build/package output
+build/
+dist/
+*.egg-info/
+
+# Test recording artifacts (except checked-in demo)
+test-recordings/*.mp4
+!test-recordings/desktop-test.mp4
+test-recordings/*.gif
+!test-recordings/desktop-test.gif
+test-recordings/*.png
