@@ -64,9 +64,18 @@ extension Actions {
             // AXPress works without moving the real pointer or activating the app.
             let press: Strategy = ("ax_press", { target.map { perform($0, "AXPress") } ?? false })
             let mouse: Strategy = ("mouse_click", { Input.click(p, to: pid); return true })
-            let isText = el.map { AX.textRoles.contains($0.role) } ?? false
-            // Element ids prefer the AX action; raw coordinates and text fields prefer a real click.
-            strategies = (el != nil && !isText && supports(el!.ax, "AXPress")) ? [press, mouse] : [mouse, press]
+            let focus: Strategy = ("ax_focus", {
+                guard let target else { return false }
+                return AXUIElementSetAttributeValue(target, "AXFocused" as CFString, kCFBooleanTrue) == .success
+            })
+            let role = el.map { $0.role } ?? target.map { AX.str($0, "AXRole") } ?? ""
+            let isText = AX.textRoles.contains(role)
+            // Prefer the AX action whenever the target supports it (works in the
+            // background); text fields get focus first; raw mouse events are the
+            // last resort for targets with no AX action.
+            if isText { strategies = [focus, mouse] }
+            else if let target, supports(target, "AXPress") { strategies = [press, mouse] }
+            else { strategies = [mouse, press] }
         case "double_click":
             guard let p = pt else { throw Fail(msg: "double_click needs id or x,y") }
             guard let pid = resolvedPID(p) else { throw Fail(msg: "no target app at click point") }
@@ -194,7 +203,8 @@ extension Actions {
                 return r
             }
             // A dispatched input may already have taken effect outside the observed region.
-            // Never fire a click/key/type again solely because the UI did not visibly change.
+            // Never fire another mechanism solely because the UI did not visibly change:
+            // a repeat could act twice. The agent observes and decides instead.
             break
         }
         if tried.isEmpty { throw Fail(msg: "no strategy could run for \(name)") }

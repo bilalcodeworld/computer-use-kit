@@ -25,6 +25,7 @@ final class Overlay {
     private let text = CATextLayer()
     private var last: CGPoint?
     private var labelGeneration = 0
+    private var idleTimer: Timer?
     private(set) var enabled = ProcessInfo.processInfo.environment["MACCONTROL_CURSOR"] != "0"
     private let accent = NSColor(calibratedRed: 0.34, green: 0.25, blue: 0.98, alpha: 1)
     private let accent2 = NSColor(calibratedRed: 0.00, green: 0.72, blue: 0.98, alpha: 1)
@@ -48,6 +49,31 @@ final class Overlay {
         }
     }
 
+    /// Hide the overlay window while `body` runs so screen captures (verification
+    /// fingerprints, screenshots) never include the agent cursor, its ripple or its
+    /// label pill. Without this the overlay's own pixels look like a UI change and
+    /// every action "verifies" as successful.
+    func withHiddenOverlay<T>(_ body: () -> T) -> T {
+        guard enabled, window != nil else { return body() }
+        DispatchQueue.main.sync { window?.orderOut(nil) }
+        defer { DispatchQueue.main.sync { window?.orderFrontRegardless() } }
+        return body()
+    }
+
+    /// Fade the cursor out after a period of inactivity so a cursor left over from
+    /// an earlier session (or another chat's process) does not linger on screen.
+    /// The next action brings it back at full opacity.
+    private func resetIdleFade() {
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 8.0, repeats: false) { [weak self] _ in
+            guard let self, self.enabled else { return }
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(0.6)
+            self.cursor.opacity = 0
+            CATransaction.commit()
+        }
+    }
+
     private func setEnabled(_ on: Bool) {
         enabled = on
         if !on {
@@ -57,6 +83,7 @@ final class Overlay {
                 guard let self, let w = self.ensureWindow(at: last) else { return }
                 w.orderFrontRegardless()
                 self.cursor.opacity = 1
+                self.resetIdleFade()
             }
         }
     }
@@ -281,6 +308,7 @@ final class Overlay {
             let dist = hypot(end.x - pos.x, end.y - pos.y)
             block = dist < 2 ? 0 : min(0.6, 0.18 + Double(dist) / 2400)
             cursor.opacity = 1
+            resetIdleFade()
             if timer == nil {
                 let t = Timer(timeInterval: 1.0 / 120, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
                 RunLoop.main.add(t, forMode: .common)
@@ -329,6 +357,7 @@ final class Overlay {
 
     private func ripple(at p: CGPoint) {
         guard enabled, let root = window?.contentView?.layer else { return }
+        resetIdleFade()
         squash = 1
         let ring = CAShapeLayer()
         let r: CGFloat = 20

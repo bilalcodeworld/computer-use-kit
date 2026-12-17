@@ -7,12 +7,13 @@ import CoreGraphics
 /// (see `Overlay.swift`), so the binary ships with no third-party artwork.
 /// To use a custom PNG instead, drop it next to the binary as `cursor.png` or
 /// point the `MACCONTROL_CURSOR_ART` environment variable at any PNG path.
-/// The tip of custom artwork is detected automatically as the opaque pixel
-/// closest to the top-left corner, so the arrow lands exactly on the target.
+/// The tip of custom artwork is detected automatically as the topmost opaque
+/// pixel (leftmost on ties), so the arrow lands exactly on the target.
 enum CursorArt {
     private static let loaded: (image: CGImage, rep: NSBitmapImageRep)? = {
         let env = ProcessInfo.processInfo.environment["MACCONTROL_CURSOR_ART"]
-        let beside = Bundle.main.executableURL?.appendingPathComponent("cursor.png").path
+        // cursor.png sitting in the same directory as the executable (not inside it).
+        let beside = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("cursor.png").path
         for path in [env, beside].compactMap({ $0 }) where FileManager.default.fileExists(atPath: path) {
             guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
                   let rep = NSBitmapImageRep(data: data),
@@ -29,19 +30,22 @@ enum CursorArt {
     static let tip: CGPoint = {
         guard let (_, rep) = loaded else { return CGPoint(x: 2 / 28, y: 2 / 28) }
         let w = rep.pixelsWide, h = rep.pixelsHigh
-        var best = CGPoint(x: 0, y: 0)
-        var bestScore = Int.max
+        // The tip is the topmost opaque pixel — the point of the arrowhead. A
+        // min-x+y search lands on the upper-left *edge* for rounded arrows (the
+        // edge slopes left faster than it drops, so x+y keeps decreasing down
+        // it), which offsets the drawn cursor from the click point. Ties on the
+        // topmost row go to the leftmost pixel.
+        var bx = 0, by = 0
+        var found = false
         for y in 0..<h {
             for x in 0..<w {
                 guard let a = rep.colorAt(x: x, y: y)?.alphaComponent, a > 0.4 else { continue }
-                let score = x + y
-                if score < bestScore {
-                    bestScore = score
-                    best = CGPoint(x: x, y: y)
+                if !found || y < by || (y == by && x < bx) {
+                    bx = x; by = y; found = true
                 }
             }
         }
-        return CGPoint(x: (best.x + 0.5) / CGFloat(w), y: (best.y + 0.5) / CGFloat(h))
+        return CGPoint(x: (CGFloat(bx) + 0.5) / CGFloat(w), y: (CGFloat(by) + 0.5) / CGFloat(h))
     }()
 
     /// Soft cyan-to-blue radial halo drawn behind the arrow (the Codex-style aura).

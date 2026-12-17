@@ -29,6 +29,10 @@ struct Snapshot {
     var focus = 0
     var coordinateOffset = CGPoint.zero
     var elems: [Elem] = []
+    /// Concatenated AXStaticText values of the focused window. Small text changes
+    /// (calculator digits, status labels) are invisible to the coarse pixel
+    /// fingerprint, so verification compares this signature too.
+    var textSig = ""
 }
 
 enum AX {
@@ -112,6 +116,7 @@ enum AX {
         var prev: [String: Elem] = [:]
         for e in store.values { prev[e.identity] = e }
         var out: [Elem] = []
+        var sig: [String] = []
         var clip = CGRect.infinite
 
         func add(_ e: AXUIElement, _ role: String, _ f: CGRect, path: String) {
@@ -133,6 +138,10 @@ enum AX {
             let role = str(e, "AXRole")
             if interactive.contains(role), let f = frame(e), f.width > 1, f.height > 1, f.intersects(clip) {
                 add(e, role, f, path: path)
+            }
+            if role == "AXStaticText", sig.count < 60 {
+                let v = str(e, "AXValue")
+                if !v.isEmpty { sig.append(String(v.prefix(80))) }
             }
             for (i, c) in children(e, role).enumerated() { walk(c, depth + 1, "\(path).\(i)") }
         }
@@ -170,6 +179,7 @@ enum AX {
         generations = Dictionary(uniqueKeysWithValues: out.map { ($0.id, generation) })
         store = Dictionary(out.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         snap.elems = out
+        snap.textSig = sig.joined(separator: "\u{1}")
         return snap
     }
 }

@@ -26,7 +26,9 @@ enum Verify {
     static func capture(near p: CGPoint?) -> UIState {
         let full = Capture.bounds
         let region = p.map { CGRect(x: $0.x - 200, y: $0.y - 150, width: 400, height: 300).intersection(full) } ?? full
-        let fp = Permissions.screen ? Capture.fingerprint(region) : []
+        // The overlay cursor lives inside this region; hide it while capturing so the
+        // fingerprint reflects the app's real state, not our own cursor animation.
+        let fp = Permissions.screen ? Overlay.shared.withHiddenOverlay { Capture.fingerprint(region) } : []
         return UIState(snap: AX.snapshot(pid: Targeting.current(), menubar: menubar), fp: fp, region: region)
     }
 
@@ -38,6 +40,7 @@ enum Verify {
         let ia = Dictionary(sa.elems.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
         let ib = Dictionary(sb.elems.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
         if sa.focus != sb.focus, let f = ib[sb.focus] { d["focus"] = brief(f) }
+        if sa.textSig != sb.textSig { d["text"] = String(sb.textSig.prefix(160)) }
 
         func sig(_ e: Elem) -> String { "\(e.role)|\(e.label)|\(e.value)|\(Int(e.frame.minX)),\(Int(e.frame.minY))" }
         var added = sb.elems.filter { ia[$0.id] == nil }
