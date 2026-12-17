@@ -7,7 +7,9 @@ import QuartzCore
 ///
 /// Motion is subtle and simple, in the style of clean cursor-animation packs: a
 /// critically damped spring glide with a faint tilt and velocity stretch, a small
-/// squash pulse plus one soft ring on click, and a gentle breathing aura halo.
+/// squash pulse plus one soft ring on click, a gentle breathing aura halo, and a
+/// small physical gesture per action (press-dip on clicks, typing wobble, scroll
+/// nudge, grab-swell on drag).
 ///
 /// Artwork is a code-drawn cyan-to-blue rounded arrow by default, so the binary
 /// ships with no third-party image. A custom PNG can be supplied with the
@@ -20,6 +22,7 @@ final class Overlay {
     private let cursor = CALayer()   // positioned at the pointer tip
     private let pointer = CALayer()  // tilts with velocity
     private let art = CALayer()      // artwork; stretched/squashed around the tip
+    private let motion = CALayer()   // per-action flourish transforms; never touched by the spring
     private let aura = CALayer()     // soft radial halo, breathing
     private let pill = CALayer()
     private let text = CATextLayer()
@@ -42,6 +45,7 @@ final class Overlay {
     static func install() {
         Hooks.glide = { p, label in shared.glide(to: p, label: label) }
         Hooks.ripple = { p in DispatchQueue.main.async { shared.ripple(at: p) } }
+        Hooks.flourish = { a, d in shared.flourish(a, detail: d) }
         overlayToggle = { on in DispatchQueue.main.sync { shared.setEnabled(on) } }
         shared.screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
@@ -134,6 +138,7 @@ final class Overlay {
         // `pointer` tilts with velocity, `art` stretches around the tip, `aura` breathes.
         cursor.sublayers?.forEach { $0.removeFromSuperlayer() }
         pointer.sublayers?.forEach { $0.removeFromSuperlayer() }
+        motion.sublayers?.forEach { $0.removeFromSuperlayer() }
         pointer.bounds = .zero
         pointer.position = .zero
         pointer.transform = CATransform3DIdentity
@@ -218,7 +223,8 @@ final class Overlay {
         }
 
         pointer.addSublayer(aura)
-        pointer.addSublayer(art)
+        pointer.addSublayer(motion)
+        motion.addSublayer(art)
         cursor.addSublayer(pointer)
 
         pill.backgroundColor = accent.cgColor
@@ -296,6 +302,8 @@ final class Overlay {
         var block = 0.0
         DispatchQueue.main.sync {
             guard enabled, let w = ensureWindow(at: p) else { return }
+            stopIdlePulse()
+            motion.removeAnimation(forKey: "flourish")
             w.orderFrontRegardless()
             setLabel(label)
             let end = local(p)
@@ -352,6 +360,7 @@ final class Overlay {
         if dist < 0.8 && speed < 4 {
             t.invalidate()
             timer = nil
+            startIdlePulse()
         }
     }
 
@@ -384,5 +393,99 @@ final class Overlay {
         ring.add(group, forKey: "ripple")
         CATransaction.commit()
 
+    }
+
+    /// Gentle idle "breathing" pulse on the arrowhead so the cursor feels alive
+    /// while the agent is thinking. It scales around the tip (the layer's anchor
+    /// point), so the click point never moves. Removed as soon as a new action
+    /// starts, so it never fights the spring-glide transforms.
+    private func startIdlePulse() {
+        guard enabled, art.superlayer != nil else { return }
+        if art.animationKeys()?.contains("idlePulse") == true { return }
+        let pulse = CAKeyframeAnimation(keyPath: "transform")
+        pulse.values = [
+            CATransform3DMakeScale(1.0, 1.0, 1),
+            CATransform3DMakeScale(1.025, 1.025, 1),
+            CATransform3DMakeScale(1.0, 1.0, 1),
+        ]
+        pulse.keyTimes = [0, 0.5, 1]
+        pulse.duration = 3.5
+        pulse.repeatCount = .infinity
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        art.add(pulse, forKey: "idlePulse")
+    }
+
+    private func stopIdlePulse() {
+        art.removeAnimation(forKey: "idlePulse")
+    }
+
+    /// Subtle per-action micro-motion, played on the dedicated `motion` layer so it
+    /// never fights the spring-glide transforms on `pointer`/`art`. Each action gets
+    /// a small physical gesture: a press-dip on clicks, a typing wobble, a nudge in
+    /// the scroll direction, a grab-swell on drag. All are a few points at most and
+    /// always settle back to identity, so the tip never drifts from the click point.
+    func flourish(_ action: String, detail: String) {
+        guard enabled, motion.superlayer != nil else { return }
+        motion.removeAnimation(forKey: "flourish")
+        let id = CATransform3DIdentity
+        func t(_ x: CGFloat, _ y: CGFloat) -> CATransform3D { CATransform3DMakeTranslation(x, y, 0) }
+        func s(_ v: CGFloat) -> CATransform3D { CATransform3DMakeScale(v, v, 1) }
+        func dip(_ depth: CGFloat, _ dur: CFTimeInterval) -> CAKeyframeAnimation {
+            let k = CAKeyframeAnimation(keyPath: "transform")
+            k.values = [id, t(0, -depth), id]
+            k.keyTimes = [0, 0.4, 1]
+            k.duration = dur
+            k.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            return k
+        }
+        let anim: CAKeyframeAnimation
+        switch action {
+        case "click":
+            anim = dip(1.1, 0.3)                       // small press-dip under the squash + ripple
+        case "double_click":
+            let k = CAKeyframeAnimation(keyPath: "transform")
+            k.values = [id, t(0, -1.3), id, t(0, -1.3), id]
+            k.keyTimes = [0, 0.22, 0.5, 0.72, 1]
+            k.duration = 0.5
+            k.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            anim = k
+        case "right_click":
+            anim = dip(1.4, 0.32)
+        case "type":
+            // Rapid, tiny horizontal wobble — like the arrow is typing.
+            let k = CAKeyframeAnimation(keyPath: "transform")
+            k.values = [id, t(1.4, 0), t(-1.4, 0), t(0.9, 0), t(-0.9, 0), id]
+            k.keyTimes = [0, 0.2, 0.4, 0.6, 0.8, 1]
+            k.duration = 0.55
+            k.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            anim = k
+        case "key":
+            anim = dip(1.6, 0.28)                      // single key-strike dip
+        case "scroll":
+            // Nudge a few points in the scroll direction, then settle back.
+            let d: CGFloat = 3
+            let k = CAKeyframeAnimation(keyPath: "transform")
+            switch detail {
+            case "up":    k.values = [id, t(0, d), id]
+            case "left":  k.values = [id, t(-d, 0), id]
+            case "right": k.values = [id, t(d, 0), id]
+            default:      k.values = [id, t(0, -d), id]
+            }
+            k.keyTimes = [0, 0.45, 1]
+            k.duration = 0.45
+            k.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            anim = k
+        case "drag":
+            // Small "grab" swell while the drag is held.
+            let k = CAKeyframeAnimation(keyPath: "transform")
+            k.values = [id, s(1.07), id]
+            k.keyTimes = [0, 0.4, 1]
+            k.duration = 0.4
+            k.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            anim = k
+        default:
+            return                                      // move/observe: the glide is the motion
+        }
+        motion.add(anim, forKey: "flourish")
     }
 }

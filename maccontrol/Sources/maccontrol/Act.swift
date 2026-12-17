@@ -190,6 +190,7 @@ extension Actions {
             if i > 0 && !retry { break }
             if KillSwitch.aborted { throw Fail(msg: "Stopped by the user's kill switch.") }
             if let p = pt, name.contains("click") { Hooks.ripple(p) }
+            Hooks.flourish(name, caption.hasPrefix("scroll ") ? String(caption.dropFirst(7)) : "")
             if !s.run() {
                 if tried.isEmpty && i == strategies.count - 1 { throw Fail(msg: "\(s.name) failed (unsupported action or key name)") }
                 continue

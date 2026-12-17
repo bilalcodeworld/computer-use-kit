@@ -4,6 +4,7 @@ import AppKit
 enum Hooks {
     static var glide: (CGPoint, String) -> Void = { _, _ in }
     static var ripple: (CGPoint) -> Void = { _ in }
+    static var flourish: (String, String) -> Void = { _, _ in }
 }
 
 struct UIState {
